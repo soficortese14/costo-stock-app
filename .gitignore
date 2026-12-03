@@ -13,3 +13,13 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Archivos de compilacion y ejecutable APK (no deben subirse a GitHub)
+*.apk
+*.aab
+*.jks
+keystore.properties
+/app/release/
+/.idea/shelf/
+/.idea/codeStyles/
+
