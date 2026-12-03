@@ -1,5 +1,6 @@
 package cl.duoc.costostock.data
 
+import cl.duoc.costostock.network.ActualizarProveedorRequest
 import cl.duoc.costostock.network.ClienteProveedores
 import cl.duoc.costostock.network.ErrorApi
 import cl.duoc.costostock.network.LoginProveedorRequest
@@ -47,6 +48,30 @@ class ProveedorRepository(
 
     suspend fun login(rut: String, password: String): ResultadoRemoto<LoginProveedorResponse> =
         llamar { api.login(LoginProveedorRequest(rut.trim(), password)) }
+
+    /** Datos actuales de la empresa, tal como estan en el servidor. */
+    suspend fun perfil(rut: String, token: String): ResultadoRemoto<ProveedorResponse> =
+        llamar { api.perfil(rut, bearer(token)) }
+
+    suspend fun actualizarPerfil(
+        rut: String,
+        token: String,
+        razonSocial: String,
+        giro: String,
+        comuna: String,
+        telefono: String
+    ): ResultadoRemoto<ProveedorResponse> = llamar {
+        api.actualizarPerfil(
+            rut,
+            bearer(token),
+            ActualizarProveedorRequest(
+                razonSocial = razonSocial.trim(),
+                giro = giro.trim(),
+                comuna = comuna.trim(),
+                telefono = telefono
+            )
+        )
+    }
 
     suspend fun misOfertas(rut: String, token: String): ResultadoRemoto<List<OfertaRemota>> =
         llamar { api.misOfertas(rut, bearer(token)) }

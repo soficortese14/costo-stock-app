@@ -112,6 +112,13 @@ class PreferenciasManager(private val context: Context) {
         }
     }
 
+    /** Actualiza solo el nombre de la empresa, sin tocar el token ni el RUT. */
+    suspend fun actualizarNombreProveedor(razonSocial: String) {
+        context.dataStore.edit { prefs ->
+            prefs[NOMBRE_PROVEEDOR] = razonSocial
+        }
+    }
+
     // Escritura: borrar la sesion y volver al perfil de comprador
     suspend fun cerrarSesion() {
         context.dataStore.edit { prefs ->

@@ -29,6 +29,14 @@ data class ProveedorResponse(
     val telefono: String
 )
 
+/** Datos de la empresa que se pueden editar. El RUT y la contrasena no cambian por aqui. */
+data class ActualizarProveedorRequest(
+    val razonSocial: String,
+    val giro: String,
+    val comuna: String,
+    val telefono: String
+)
+
 /** Respuesta del login: el token de sesion y los datos del proveedor. */
 data class LoginProveedorResponse(
     val token: String,

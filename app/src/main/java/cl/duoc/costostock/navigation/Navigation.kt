@@ -19,6 +19,7 @@ import cl.duoc.costostock.data.ProveedorRepository
 import cl.duoc.costostock.data.UsuarioRepository
 import cl.duoc.costostock.data.room.AppDatabase
 import cl.duoc.costostock.data.PreferenciasManager
+import cl.duoc.costostock.ui.viewmodel.EmpresaViewModel
 import cl.duoc.costostock.ui.viewmodel.LoginProveedorViewModel
 import cl.duoc.costostock.ui.viewmodel.LoginViewModel
 import cl.duoc.costostock.ui.viewmodel.RegistroProveedorViewModel
@@ -51,6 +52,9 @@ fun AppNavigation(navController: NavHostController) {
                 }
                 if (modelClass.isAssignableFrom(RegistroProveedorViewModel::class.java)) {
                     return RegistroProveedorViewModel(proveedorRepository) as T
+                }
+                if (modelClass.isAssignableFrom(EmpresaViewModel::class.java)) {
+                    return EmpresaViewModel(proveedorRepository, preferenciasManager) as T
                 }
                 throw IllegalArgumentException("Clase ViewModel desconocida")
             }
@@ -150,7 +154,8 @@ fun AppNavigation(navController: NavHostController) {
         }
 
         composable(Rutas.PERFIL) {
-            PerfilScreen(navController)
+            val empresaViewModel: EmpresaViewModel = viewModel(factory = viewModelFactory)
+            PerfilScreen(navController, empresaViewModel)
         }
 
         composable(Rutas.CARRITO) {
