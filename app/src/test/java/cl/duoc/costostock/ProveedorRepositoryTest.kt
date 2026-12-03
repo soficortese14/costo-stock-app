@@ -2,6 +2,7 @@ package cl.duoc.costostock
 
 import cl.duoc.costostock.data.ProveedorRepository
 import cl.duoc.costostock.data.ResultadoRemoto
+import cl.duoc.costostock.network.ActualizarProveedorRequest
 import cl.duoc.costostock.network.LoginProveedorResponse
 import cl.duoc.costostock.network.OfertaRemota
 import cl.duoc.costostock.network.ProveedorAPI
@@ -181,5 +182,49 @@ class ProveedorRepositoryTest {
         val fallo = repositorio.misOfertas("123456785", "viejo") as ResultadoRemoto.Fallo
 
         assertTrue(fallo.sesionVencida)
+    }
+
+    // ---------------- Datos de la empresa ----------------
+
+    @Test
+    fun `pedir el perfil envia el token como Bearer`() = runTest {
+        coEvery { api.perfil(any(), any()) } returns Response.success(proveedor())
+
+        val r = repositorio.perfil("123456785", "token-abc")
+
+        assertTrue(r is ResultadoRemoto.Exito)
+        coVerify { api.perfil("123456785", "Bearer token-abc") }
+    }
+
+    @Test
+    fun `actualizar el perfil limpia los espacios y devuelve los datos nuevos`() = runTest {
+        val nuevo = ProveedorResponse("123456785", "Panaderia Nueva", "Panaderia", "Vina del Mar", "+56912345678")
+        coEvery { api.actualizarPerfil(any(), any(), any()) } returns Response.success(nuevo)
+
+        val r = repositorio.actualizarPerfil(
+            "123456785", "token-abc", "  Panaderia Nueva  ", "Panaderia", "Vina del Mar", "+56912345678"
+        ) as ResultadoRemoto.Exito
+
+        assertEquals("Panaderia Nueva", r.dato.razonSocial)
+        coVerify {
+            api.actualizarPerfil(
+                "123456785",
+                "Bearer token-abc",
+                ActualizarProveedorRequest("Panaderia Nueva", "Panaderia", "Vina del Mar", "+56912345678")
+            )
+        }
+    }
+
+    @Test
+    fun `actualizar el perfil de otro RUT devuelve el 403 del servidor`() = runTest {
+        coEvery { api.actualizarPerfil(any(), any(), any()) } returns
+            errorJson(403, """{"error":"No puedes acceder a los datos de otro proveedor."}""")
+
+        val fallo = repositorio.actualizarPerfil(
+            "999999999", "token-abc", "X", "Y", "Z", "+56912345678"
+        ) as ResultadoRemoto.Fallo
+
+        assertEquals(403, fallo.codigo)
+        assertEquals("No puedes acceder a los datos de otro proveedor.", fallo.mensaje)
     }
 }
