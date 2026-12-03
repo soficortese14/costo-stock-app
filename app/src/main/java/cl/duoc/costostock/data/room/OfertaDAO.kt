@@ -63,6 +63,14 @@ interface OfertaDAO {
     @Query("SELECT DISTINCT comuna FROM ofertas ORDER BY comuna ASC")
     fun observarComunas(): Flow<List<String>>
 
+    /** La fila local que corresponde a una oferta del servidor, si ya se sincronizo. */
+    @Query("SELECT * FROM ofertas WHERE idRemoto = :idRemoto LIMIT 1")
+    suspend fun obtenerPorIdRemoto(idRemoto: Long): OfertaEntity?
+
+    /** Las ofertas que un proveedor tiene guardadas en este telefono. */
+    @Query("SELECT * FROM ofertas WHERE proveedorRut = :rut")
+    suspend fun obtenerDelProveedor(rut: String): List<OfertaEntity>
+
     /** Sirve para saber si hay que cargar los datos de prueba. */
     @Query("SELECT COUNT(*) FROM ofertas")
     suspend fun contar(): Int

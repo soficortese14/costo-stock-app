@@ -1,6 +1,5 @@
-package cl.duoc.costostock.ui.ui.view
+package cl.duoc.costostock.ui.views
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -8,10 +7,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -25,32 +26,44 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
-import cl.duoc.costostock.data.AppStateProveedor
-import cl.duoc.costostock.utilsproveedor.validarRUT
+import cl.duoc.costostock.navigation.Rutas
+import cl.duoc.costostock.ui.viewmodel.LoginProveedorViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginProveedor(
     navController: NavController,
-    appStateProveedor: AppStateProveedor
+    viewModel: LoginProveedorViewModel
 ) {
-    // Lógica intacta de tu compañero
     var rut by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf("") }
-    val context = LocalContext.current
+    val error by viewModel.error.collectAsState()
+    val cargando by viewModel.cargando.collectAsState()
+    val loginExitoso by viewModel.loginExitoso.collectAsState()
+
+    // Al iniciar sesion, el proveedor va a "Mis publicaciones" (el catalogo en
+    // perfil proveedor). Se saca el login de la pila para que "atras" no vuelva.
+    LaunchedEffect(loginExitoso) {
+        if (loginExitoso) {
+            viewModel.consumirLoginExitoso()
+            navController.navigate(Rutas.OFERTAS) {
+                popUpTo(Rutas.POSTULACION_PROVEEDOR) { inclusive = true }
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -152,29 +165,22 @@ fun LoginProveedor(
                 }
 
                 Button(
-                    onClick = {
-                        // Reglas de negocio intactas
-                        if (rut.isBlank() || password.isBlank()) {
-                            error = "Debe Ingresar Usuario y Contraseña."
-                        } else if (!validarRUT(rut)) {
-                            error = "El formato de RUT NO es válido."
-                        } else if (password.length < 3) {
-                            error = "La contraseña debe tener al menos 3 caracteres."
-                        } else if (appStateProveedor.login(rut, password)) {
-                            error = ""
-                            Toast.makeText(context, "Registro Exitoso", Toast.LENGTH_SHORT).show()
-                            // navController.navigate("menu") {
-                            //popUpTo("login") { inclusive = true }
-                        } else {
-                            error = "Usuario o contraseña incorrectos."
-                        }
-                    },
+                    onClick = { viewModel.iniciarSesion(rut, password) },
+                    enabled = !cargando,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Iniciar Sesión", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    if (cargando) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                    } else {
+                        Text("Iniciar Sesión", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))

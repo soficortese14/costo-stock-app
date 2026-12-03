@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -110,6 +112,22 @@ tasks.register<JacocoReport>("jacocoTestReport") {
     )
 }
 
+/*
+ * Datos de la firma del APK de release.
+ *
+ * Las claves del .jks NO se escriben en este archivo: viven en
+ * keystore.properties, que esta en .gitignore y por eso no llega a
+ * GitHub. Hay una plantilla en keystore.properties.example.
+ *
+ * Si el archivo no existe (por ejemplo en el equipo de un companero que
+ * solo quiere correr la app), el proyecto sigue compilando: el release
+ * sale sin firmar y el debug no se ve afectado.
+ */
+val propiedadesDeFirma = Properties().apply {
+    val archivo = rootProject.file("keystore.properties")
+    if (archivo.exists()) archivo.inputStream().use { load(it) }
+}
+
 android {
     namespace = "cl.duoc.costostock"
     compileSdk {
@@ -124,12 +142,41 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        /*
+         * Direccion del microservicio de proveedores (EC2 en AWS).
+         *
+         * Se lee de BuildConfig.URL_PROVEEDORES en ClienteProveedores, asi
+         * cambiar de servidor no obliga a tocar codigo Kotlin. Por defecto
+         * usa la IP elastica del EC2. Para apuntar a otro servidor sin editar
+         * este archivo:  ./gradlew assembleDebug -PurlProveedores=http://IP:8082/
+         *
+         * Debe terminar en "/": lo exige Retrofit.
+         */
+        val urlProveedores = (project.findProperty("urlProveedores") as String?)
+            ?: "http://100.50.35.181:8082/"
+        buildConfigField("String", "URL_PROVEEDORES", "\"$urlProveedores\"")
+    }
+
+    signingConfigs {
+        create("release") {
+            if (propiedadesDeFirma.isNotEmpty()) {
+                storeFile = rootProject.file(propiedadesDeFirma.getProperty("storeFile"))
+                storePassword = propiedadesDeFirma.getProperty("storePassword")
+                keyAlias = propiedadesDeFirma.getProperty("keyAlias")
+                keyPassword = propiedadesDeFirma.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
         release {
             optimization {
                 enable = false
+            }
+            // Solo se firma si existe keystore.properties (ver arriba)
+            if (propiedadesDeFirma.isNotEmpty()) {
+                signingConfig = signingConfigs.getByName("release")
             }
         }
     }

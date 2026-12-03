@@ -3,7 +3,9 @@ package cl.duoc.costostock.data
 import android.content.Context
 import cl.duoc.costostock.data.room.AppDatabase
 import cl.duoc.costostock.data.room.OfertaEntity
+import androidx.room.withTransaction
 import cl.duoc.costostock.domain.FactoresCO2
+import cl.duoc.costostock.network.OfertaRemota
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -13,9 +15,14 @@ import kotlinx.coroutines.flow.Flow
  * Asi, si manana las ofertas llegan desde la API en Spring Boot, se
  * cambia solo esta clase y las pantallas siguen igual.
  */
-class OfertaRepository(context: Context) {
+class OfertaRepository(
+    context: Context,
+    /** Acceso al servidor en AWS. Entra por constructor para poder reemplazarlo en pruebas. */
+    private val remoto: ProveedorRepository = ProveedorRepository()
+) {
 
-    private val dao = AppDatabase.getInstance(context).ofertaDAO()
+    private val db = AppDatabase.getInstance(context)
+    private val dao = db.ofertaDAO()
 
     /**
      * De donde sale el catalogo.
@@ -95,6 +102,139 @@ class OfertaRepository(context: Context) {
     suspend fun reiniciarCatalogo() {
         dao.borrarTodas()
         dao.insertar(fuente.cargarOfertas())
+    }
+
+    // ----------------------------------------------------------------
+    // Ofertas en el servidor (AWS)
+    //
+    // Room sigue siendo lo que lee la pantalla: carrito, favoritos y
+    // pedidos dependen de el. Lo que cambia es que publicar, editar y
+    // eliminar ahora pasan primero por el servidor, y solo si este acepta
+    // se refleja el cambio en Room. Asi nunca queda en el telefono una
+    // oferta que el servidor rechazo.
+    // ----------------------------------------------------------------
+
+    /** Publica la oferta en el servidor y, si la acepta, la guarda en Room. */
+    suspend fun publicarRemoto(
+        sesion: SesionProveedor,
+        oferta: OfertaEntity
+    ): ResultadoRemoto<Unit> =
+        when (val r = remoto.crearOferta(sesion.rut, sesion.token, oferta.aRequest())) {
+            is ResultadoRemoto.Exito -> {
+                dao.insertar(listOf(r.dato.aEntidad(imagenLocal = oferta.imagenUrl)))
+                ResultadoRemoto.Exito(Unit)
+            }
+            is ResultadoRemoto.Fallo -> r
+        }
+
+    /** Actualiza la oferta en el servidor y, si la acepta, en Room. */
+    suspend fun actualizarRemoto(
+        sesion: SesionProveedor,
+        oferta: OfertaEntity
+    ): ResultadoRemoto<Unit> {
+        val idRemoto = oferta.idRemoto
+            ?: return ResultadoRemoto.Fallo(
+                "Esta oferta no se publico desde tu cuenta, asi que no se puede editar."
+            )
+
+        return when (
+            val r = remoto.actualizarOferta(sesion.rut, sesion.token, idRemoto, oferta.aRequest())
+        ) {
+            is ResultadoRemoto.Exito -> {
+                dao.actualizar(
+                    r.dato.aEntidad(idLocal = oferta.id, imagenLocal = oferta.imagenUrl)
+                )
+                ResultadoRemoto.Exito(Unit)
+            }
+            is ResultadoRemoto.Fallo -> r
+        }
+    }
+
+    /**
+     * Elimina la oferta del servidor y despues de Room.
+     *
+     * Si el servidor responde 404 la oferta ya no existia alla (por
+     * ejemplo, se borro desde otro telefono): tambien se quita de Room,
+     * porque seguir mostrandola no tendria sentido.
+     */
+    suspend fun eliminarRemoto(
+        sesion: SesionProveedor,
+        oferta: OfertaEntity
+    ): ResultadoRemoto<Unit> {
+        val idRemoto = oferta.idRemoto
+        if (idRemoto == null) {
+            // Oferta que nunca estuvo en el servidor: solo existe aqui
+            dao.eliminar(oferta.id)
+            return ResultadoRemoto.Exito(Unit)
+        }
+
+        return when (val r = remoto.eliminarOferta(sesion.rut, sesion.token, idRemoto)) {
+            is ResultadoRemoto.Exito -> {
+                dao.eliminar(oferta.id)
+                r
+            }
+            is ResultadoRemoto.Fallo -> {
+                if (r.codigo == 404) {
+                    dao.eliminar(oferta.id)
+                    ResultadoRemoto.Exito(Unit)
+                } else {
+                    r
+                }
+            }
+        }
+    }
+
+    /**
+     * Trae las ofertas del proveedor y deja Room igual que el servidor:
+     * agrega las nuevas, actualiza las que cambiaron y quita las que ya
+     * no existen alla. El endpoint del proveedor devuelve tambien las
+     * vencidas, asi que aqui si es seguro borrar lo que falte.
+     */
+    suspend fun sincronizarMisOfertas(sesion: SesionProveedor): ResultadoRemoto<Unit> =
+        when (val r = remoto.misOfertas(sesion.rut, sesion.token)) {
+            is ResultadoRemoto.Exito -> {
+                val idsDelServidor = r.dato.map { it.id }.toSet()
+                db.withTransaction {
+                    guardarRemotas(r.dato)
+                    dao.obtenerDelProveedor(sesion.rut)
+                        .filter { local ->
+                            val id = local.idRemoto
+                            id != null && id !in idsDelServidor
+                        }
+                        .forEach { dao.eliminar(it.id) }
+                }
+                ResultadoRemoto.Exito(Unit)
+            }
+            is ResultadoRemoto.Fallo -> r
+        }
+
+    /**
+     * Trae el catalogo publico y agrega o actualiza lo que haya.
+     *
+     * Solo agrega y actualiza, nunca borra: el catalogo publico trae
+     * solo ofertas vigentes, y la regla del cliente es que una oferta
+     * vencida sigue visible a precio original. Borrar lo que falte la
+     * haria desaparecer.
+     */
+    suspend fun sincronizarCatalogo(): ResultadoRemoto<Unit> =
+        when (val r = remoto.catalogo()) {
+            is ResultadoRemoto.Exito -> {
+                db.withTransaction { guardarRemotas(r.dato) }
+                ResultadoRemoto.Exito(Unit)
+            }
+            is ResultadoRemoto.Fallo -> r
+        }
+
+    /** Inserta lo nuevo y actualiza lo que ya estaba (se busca por idRemoto). */
+    private suspend fun guardarRemotas(remotas: List<OfertaRemota>) {
+        remotas.forEach { remota ->
+            val local = dao.obtenerPorIdRemoto(remota.id)
+            if (local == null) {
+                dao.insertar(listOf(remota.aEntidad()))
+            } else {
+                dao.actualizar(remota.aEntidad(idLocal = local.id, imagenLocal = local.imagenUrl))
+            }
+        }
     }
 
     companion object {

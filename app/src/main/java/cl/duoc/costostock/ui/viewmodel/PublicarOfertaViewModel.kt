@@ -5,9 +5,11 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import cl.duoc.costostock.data.AlmacenImagenes
 import cl.duoc.costostock.data.OfertaRepository
+import cl.duoc.costostock.data.PreferenciasManager
 import cl.duoc.costostock.data.ProductoExterno
 import cl.duoc.costostock.data.ProductoExternoRepository
 import cl.duoc.costostock.data.ResultadoBusqueda
+import cl.duoc.costostock.data.ResultadoRemoto
 import cl.duoc.costostock.domain.CalculadoraCO2
 import cl.duoc.costostock.domain.Configuracion
 import cl.duoc.costostock.domain.FactoresCO2
@@ -74,6 +76,9 @@ data class FormularioOferta(
 class PublicarOfertaViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repositorio = OfertaRepository(application)
+
+    /** De aqui sale la sesion del proveedor: su RUT y el token para el servidor. */
+    private val preferencias = PreferenciasManager(application)
 
     /**
      * La calculadora de CO2, con los factores que esten vigentes.
@@ -436,19 +441,44 @@ class PublicarOfertaViewModel(application: Application) : AndroidViewModel(appli
         return (restante / 3_600_000L).toInt().coerceAtLeast(1)
     }
 
-    /** Borra la oferta que se esta editando. */
+    /** Borra la oferta que se esta editando, primero en el servidor y despues en Room. */
     fun eliminar() {
         val id = _editandoId.value ?: return
 
         viewModelScope.launch {
             _guardando.value = true
-            repositorio.eliminar(id)
+
+            val sesion = preferencias.obtenerSesionProveedor()
+            val oferta = repositorio.obtenerPorId(id)
+
+            when {
+                // Ya no esta en Room (se borro desde otro lado): no hay nada que hacer
+                oferta == null -> _eliminada.value = true
+                sesion == null -> _mensaje.value = MENSAJE_SIN_SESION
+                else -> when (val r = repositorio.eliminarRemoto(sesion, oferta)) {
+                    is ResultadoRemoto.Exito -> _eliminada.value = true
+                    is ResultadoRemoto.Fallo -> avisarFallo(r)
+                }
+            }
+
             _guardando.value = false
-            _eliminada.value = true
         }
     }
 
-    /** Guarda la oferta en Room si el formulario es valido. */
+    /**
+     * Deja el mensaje de un error del servidor. Si la sesion vencio, ademas
+     * la cierra: seguir intentando con un token muerto solo repite el error.
+     */
+    private suspend fun avisarFallo(fallo: ResultadoRemoto.Fallo) {
+        if (fallo.sesionVencida) {
+            _mensaje.value = "Tu sesion vencio. Inicia sesion de nuevo."
+            preferencias.cerrarSesion()
+        } else {
+            _mensaje.value = fallo.mensaje
+        }
+    }
+
+    /** Envia la oferta al servidor (y la guarda en Room) si el formulario es valido. */
     fun publicar() {
         val validado = validarTodo()
         _formulario.value = validado
@@ -465,6 +495,14 @@ class PublicarOfertaViewModel(application: Application) : AndroidViewModel(appli
 
         viewModelScope.launch {
             _guardando.value = true
+
+            // Sin sesion no hay a nombre de quien publicar: el servidor lo rechazaria
+            val sesion = preferencias.obtenerSesionProveedor()
+            if (sesion == null) {
+                _guardando.value = false
+                _mensaje.value = MENSAJE_SIN_SESION
+                return@launch
+            }
 
             val id = _editandoId.value
 
@@ -508,14 +546,22 @@ class PublicarOfertaViewModel(application: Application) : AndroidViewModel(appli
                 latitud = coordenadas.first,
                 longitud = coordenadas.second,
                 pesoKg = peso,
-                imagenUrl = validado.imagenUrl
+                imagenUrl = validado.imagenUrl,
+                // Al editar se conserva el vinculo con el servidor
+                idRemoto = id?.let { repositorio.obtenerPorId(it)?.idRemoto },
+                proveedorRut = sesion.rut
             )
 
-            if (id == null) repositorio.publicar(oferta)
-            else repositorio.actualizar(oferta)
+            val resultado =
+                if (id == null) repositorio.publicarRemoto(sesion, oferta)
+                else repositorio.actualizarRemoto(sesion, oferta)
 
             _guardando.value = false
-            _publicada.value = true
+
+            when (resultado) {
+                is ResultadoRemoto.Exito -> _publicada.value = true
+                is ResultadoRemoto.Fallo -> avisarFallo(resultado)
+            }
         }
     }
 
@@ -544,6 +590,9 @@ class PublicarOfertaViewModel(application: Application) : AndroidViewModel(appli
         calculadora.factorDe(_formulario.value.categoria).fuente
 
     companion object {
+
+        const val MENSAJE_SIN_SESION =
+            "Inicia sesion como proveedor para publicar y editar ofertas."
 
         /*
          * Ni las comunas ni las categorias se escriben aca.
