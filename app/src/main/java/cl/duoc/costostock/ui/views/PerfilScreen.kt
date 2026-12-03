@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.QrCode2
@@ -60,6 +61,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import cl.duoc.costostock.data.Perfil
 import cl.duoc.costostock.navigation.Rutas
+import cl.duoc.costostock.ui.viewmodel.EmpresaViewModel
 import cl.duoc.costostock.ui.viewmodel.PerfilViewModel
 
 /**
@@ -72,12 +74,19 @@ import cl.duoc.costostock.ui.viewmodel.PerfilViewModel
 @Composable
 fun PerfilScreen(
     navController: NavHostController,
+    empresaViewModel: EmpresaViewModel,
     viewModel: PerfilViewModel = viewModel()
 ) {
     val perfilActivo by viewModel.perfilActivo.collectAsState()
     val email by viewModel.emailSesion.collectAsState()
+    val sesionProveedor by empresaViewModel.sesion.collectAsState()
 
     var mostrarDialogo by remember { mutableStateOf(false) }
+    var mostrarEditarEmpresa by remember { mutableStateOf(false) }
+
+    // El nombre de la empresa solo se muestra al proveedor con sesion iniciada.
+    val nombreEmpresa = sesionProveedor?.razonSocial
+        ?.takeIf { perfilActivo == Perfil.PROVEEDOR && it.isNotBlank() }
 
     Scaffold(
         topBar = {
@@ -107,7 +116,7 @@ fun PerfilScreen(
                 .padding(16.dp)
         ) {
 
-            CabeceraUsuario(email = email, perfil = perfilActivo)
+            CabeceraUsuario(email = email, perfil = perfilActivo, nombreEmpresa = nombreEmpresa)
 
             Spacer(Modifier.height(24.dp))
 
@@ -225,6 +234,25 @@ fun PerfilScreen(
 
             Spacer(Modifier.height(12.dp))
 
+            if (sesionProveedor != null && perfilActivo == Perfil.PROVEEDOR) {
+                OutlinedButton(
+                    onClick = { mostrarEditarEmpresa = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.Edit,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.size(8.dp))
+                    Text("Editar datos de la empresa", fontWeight = FontWeight.SemiBold)
+                }
+
+                Spacer(Modifier.height(12.dp))
+            }
+
             /*
              * Entradas a los modulos de registro y de proveedor.
              *
@@ -313,6 +341,13 @@ fun PerfilScreen(
         }
     }
 
+    if (mostrarEditarEmpresa) {
+        EditarEmpresaDialog(
+            viewModel = empresaViewModel,
+            onCerrar = { mostrarEditarEmpresa = false }
+        )
+    }
+
     // Confirmacion antes de cerrar sesion: es una accion que el usuario
     // puede tocar sin querer
     if (mostrarDialogo) {
@@ -345,9 +380,15 @@ fun PerfilScreen(
     }
 }
 
-/** Avatar con la inicial, correo y perfil actual. */
+/**
+ * Avatar con la inicial, nombre y perfil actual.
+ *
+ * Un proveedor con sesion ve el nombre de su empresa y, debajo, su RUT;
+ * los demas ven su correo, o "Invitado" si no hay sesion.
+ */
 @Composable
-private fun CabeceraUsuario(email: String?, perfil: Perfil) {
+private fun CabeceraUsuario(email: String?, perfil: Perfil, nombreEmpresa: String? = null) {
+    val nombre = nombreEmpresa ?: email
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
@@ -355,7 +396,7 @@ private fun CabeceraUsuario(email: String?, perfil: Perfil) {
                 .background(MaterialTheme.colorScheme.primary, CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            if (email.isNullOrBlank()) {
+            if (nombre.isNullOrBlank()) {
                 Icon(
                     Icons.Filled.Person,
                     contentDescription = null,
@@ -364,7 +405,7 @@ private fun CabeceraUsuario(email: String?, perfil: Perfil) {
                 )
             } else {
                 Text(
-                    text = email.first().uppercase(),
+                    text = nombre.first().uppercase(),
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onPrimary
                 )
@@ -375,10 +416,17 @@ private fun CabeceraUsuario(email: String?, perfil: Perfil) {
 
         Column {
             Text(
-                text = email ?: "Invitado",
+                text = nombre ?: "Invitado",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
+            if (nombreEmpresa != null && !email.isNullOrBlank()) {
+                Text(
+                    text = "RUT $email",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Text(
                 text = perfil.etiqueta,
                 style = MaterialTheme.typography.bodyMedium,

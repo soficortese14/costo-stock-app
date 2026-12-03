@@ -23,6 +23,19 @@ interface ProveedorAPI {
     @POST("api/proveedores/login")
     suspend fun login(@Body request: LoginProveedorRequest): Response<LoginProveedorResponse>
 
+    @GET("api/proveedores/{rut}")
+    suspend fun perfil(
+        @Path("rut") rut: String,
+        @Header("Authorization") autorizacion: String
+    ): Response<ProveedorResponse>
+
+    @PUT("api/proveedores/{rut}")
+    suspend fun actualizarPerfil(
+        @Path("rut") rut: String,
+        @Header("Authorization") autorizacion: String,
+        @Body datos: ActualizarProveedorRequest
+    ): Response<ProveedorResponse>
+
     @GET("api/proveedores/{rut}/ofertas")
     suspend fun misOfertas(
         @Path("rut") rut: String,
