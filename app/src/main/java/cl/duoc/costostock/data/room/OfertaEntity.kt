@@ -51,7 +51,24 @@ data class OfertaEntity(
      */
     val pesoKg: Double,
 
-    val imagenUrl: String
+    val imagenUrl: String,
+
+    /**
+     * Id de esta oferta en el servidor (AWS), o null si es una oferta de
+     * demostracion cargada desde assets/catalogo.json.
+     *
+     * Es una columna aparte y no se reutiliza `id` porque `id` lo genera
+     * Room y ya lo usan el carrito, los favoritos y los pedidos. Asi un
+     * id del servidor nunca pisa una oferta local con el mismo numero.
+     */
+    val idRemoto: Long? = null,
+
+    /**
+     * RUT (normalizado) del proveedor dueno de la oferta. Vacio en las de
+     * demostracion. Es lo que permite que "Mis publicaciones" muestre solo
+     * lo del proveedor con sesion iniciada.
+     */
+    val proveedorRut: String = ""
 ) {
     /** Porcentaje de descuento, para el tag rojo de la tarjeta. */
     val descuento: Int
