@@ -15,25 +15,26 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
-import cl.duoc.costostock.data.AppStateProveedor
+import cl.duoc.costostock.data.ProveedorRepository
 import cl.duoc.costostock.data.UsuarioRepository
 import cl.duoc.costostock.data.room.AppDatabase
 import cl.duoc.costostock.data.PreferenciasManager
-import cl.duoc.costostock.ui.ui.view.LoginProveedor
-import cl.duoc.costostock.ui.ui.view.RegistroProveedor
+import cl.duoc.costostock.ui.viewmodel.LoginProveedorViewModel
 import cl.duoc.costostock.ui.viewmodel.LoginViewModel
+import cl.duoc.costostock.ui.viewmodel.RegistroProveedorViewModel
 import cl.duoc.costostock.ui.viewmodel.RegistroViewModel
 import cl.duoc.costostock.ui.views.*
 
 private const val DURACION = 300
 
 @Composable
-fun AppNavigation(navController: NavHostController, appStateProveedor: AppStateProveedor) {
+fun AppNavigation(navController: NavHostController) {
     val context = LocalContext.current
 
     val preferenciasManager = remember { PreferenciasManager(context) }
     val usuarioDao = remember { AppDatabase.getInstance(context).UsuarioDAO() }
     val usuarioRepository = remember { UsuarioRepository() }
+    val proveedorRepository = remember { ProveedorRepository() }
 
     val viewModelFactory = remember {
         object : ViewModelProvider.Factory {
@@ -44,6 +45,12 @@ fun AppNavigation(navController: NavHostController, appStateProveedor: AppStateP
                 }
                 if (modelClass.isAssignableFrom(RegistroViewModel::class.java)) {
                     return RegistroViewModel(usuarioRepository) as T
+                }
+                if (modelClass.isAssignableFrom(LoginProveedorViewModel::class.java)) {
+                    return LoginProveedorViewModel(proveedorRepository, preferenciasManager) as T
+                }
+                if (modelClass.isAssignableFrom(RegistroProveedorViewModel::class.java)) {
+                    return RegistroProveedorViewModel(proveedorRepository) as T
                 }
                 throw IllegalArgumentException("Clase ViewModel desconocida")
             }
@@ -114,11 +121,15 @@ fun AppNavigation(navController: NavHostController, appStateProveedor: AppStateP
         }
 
         composable(Rutas.POSTULACION_PROVEEDOR) {
-            LoginProveedor(navController, appStateProveedor)
+            val loginProveedorViewModel: LoginProveedorViewModel =
+                viewModel(factory = viewModelFactory)
+            LoginProveedor(navController, loginProveedorViewModel)
         }
 
         composable("registro_proveedor") {
-            RegistroProveedor(navController, appStateProveedor)
+            val registroProveedorViewModel: RegistroProveedorViewModel =
+                viewModel(factory = viewModelFactory)
+            RegistroProveedor(navController, registroProveedorViewModel)
         }
 
         composable(

@@ -8,6 +8,7 @@ import cl.duoc.costostock.data.OfertaRepository
 import cl.duoc.costostock.data.FavoritoRepository
 import cl.duoc.costostock.data.Perfil
 import cl.duoc.costostock.data.PreferenciasManager
+import cl.duoc.costostock.data.ResultadoRemoto
 import cl.duoc.costostock.data.Ubicacion
 import cl.duoc.costostock.data.UbicacionManager
 import cl.duoc.costostock.data.distanciaKm
@@ -185,12 +186,30 @@ class OfertasViewModel(application: Application) : AndroidViewModel(application)
         Filtros(categoria, texto, comuna, radio, soloFavoritos)
     }
 
+    /**
+     * RUT por el que se recorta el catalogo.
+     *
+     * - null: no se recorta (comprador y administrador ven todo).
+     * - un RUT: perfil proveedor con sesion, solo ve lo que publico el.
+     * - "": perfil proveedor sin sesion, no ve nada (nada tiene ese RUT).
+     *
+     * Es lo que hace que "Mis publicaciones" sea realmente mio y no el
+     * catalogo completo con otro titulo.
+     */
+    private val rutDelProveedor =
+        combine(perfilActivo, preferencias.sesionProveedor) { perfil, sesion ->
+            if (perfil == Perfil.PROVEEDOR) (sesion?.rut ?: "") else null
+        }
+
     val ofertas: StateFlow<List<OfertaEntity>> =
         combine(
             filtros,
             _estado,
             _orden,
-            repositorio.observarOfertas(),
+            repositorio.observarOfertas()
+                .combine(rutDelProveedor) { todas, rut ->
+                    if (rut == null) todas else todas.filter { it.proveedorRut == rut }
+                },
             idsFavoritos
         ) { f, estadoUbicacion, ordenActual, todas, favoritas ->
             todas
@@ -224,12 +243,35 @@ class OfertasViewModel(application: Application) : AndroidViewModel(application)
         iniciarReloj()
     }
 
-    /** Puebla la base la primera vez que se abre la app. */
+    /**
+     * Puebla la base la primera vez que se abre la app y despues la pone
+     * al dia con el servidor. La sincronizacion va en la misma corrutina,
+     * despues de cargar los datos de demostracion, para que el orden sea
+     * siempre el mismo.
+     */
     private fun cargarCatalogo() {
         viewModelScope.launch {
             repositorio.cargarDatosIniciales()
+            sincronizarConServidor()
         }
     }
+
+    /**
+     * Trae del servidor el catalogo publico y, si hay un proveedor con
+     * sesion, sus propias publicaciones. Si no hay internet no pasa nada:
+     * la pantalla sigue mostrando lo que ya hay en Room.
+     */
+    private suspend fun sincronizarConServidor() {
+        repositorio.sincronizarCatalogo()
+
+        val sesion = preferencias.obtenerSesionProveedor() ?: return
+        val resultado = repositorio.sincronizarMisOfertas(sesion)
+        if (resultado is ResultadoRemoto.Fallo && resultado.sesionVencida) {
+            // El token vencio: se cierra la sesion para que vuelva a entrar
+            preferencias.cerrarSesion()
+        }
+    }
+
 
     /** Hace avanzar los contadores regresivos. */
     private fun iniciarReloj() {
@@ -292,6 +334,8 @@ class OfertasViewModel(application: Application) : AndroidViewModel(application)
     fun reiniciarCatalogo() {
         viewModelScope.launch {
             repositorio.reiniciarCatalogo()
+            // Las ofertas del servidor se borraron junto con el resto: se vuelven a traer
+            sincronizarConServidor()
         }
     }
 }

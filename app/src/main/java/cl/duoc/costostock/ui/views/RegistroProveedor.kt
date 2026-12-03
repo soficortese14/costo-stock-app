@@ -1,4 +1,4 @@
-package cl.duoc.costostock.ui.ui.view
+package cl.duoc.costostock.ui.views
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
@@ -8,12 +8,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -27,6 +29,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,17 +43,14 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
-import cl.duoc.costostock.data.AppStateProveedor
-import cl.duoc.costostock.utilsproveedor.validarRUT
-import cl.duoc.costostock.utilsproveedor.validarTelefono
+import cl.duoc.costostock.ui.viewmodel.RegistroProveedorViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RegistroProveedor(
     navController: NavController,
-    appStateProveedor: AppStateProveedor
+    viewModel: RegistroProveedorViewModel
 ) {
-    // Lógica intacta de tu compañero
     var rut by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmarPassword by remember { mutableStateOf("") }
@@ -57,10 +58,19 @@ fun RegistroProveedor(
     var giro by remember { mutableStateOf("") }
     var comuna by remember { mutableStateOf("") }
     var telefono by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf("") }
-    val telefonoValidado = remember(telefono) { validarTelefono(telefono) }
-    val telefonoValido = telefonoValidado != null
+    val error by viewModel.error.collectAsState()
+    val cargando by viewModel.cargando.collectAsState()
+    val registroExitoso by viewModel.registroExitoso.collectAsState()
     val context = LocalContext.current
+
+    // Registro aceptado por el servidor: se avisa y se vuelve al login
+    LaunchedEffect(registroExitoso) {
+        if (registroExitoso) {
+            viewModel.consumirRegistroExitoso()
+            Toast.makeText(context, "Registro exitoso. Ya puedes iniciar sesión.", Toast.LENGTH_SHORT).show()
+            navController.popBackStack()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -245,34 +255,26 @@ fun RegistroProveedor(
 
             Button(
                 onClick = {
-                    // Reglas de negocio intactas
-                    when {
-                        rut.isBlank() || password.isBlank() || confirmarPassword.isBlank() || razonSocial.isBlank()
-                                || giro.isBlank() || comuna.isBlank() || telefono.isBlank() ->
-                            error = "Todos los campos son obligatorios"
-                        !validarRUT(rut) ->
-                            error = "El formato de RUT NO es válido"
-                        password.length < 3 ->
-                            error = "La contraseña debe tener al menos 3 caracteres"
-                        !telefonoValido ->
-                            error = "El teléfono debe tener 9 dígitos y partir con 9"
-                        password != confirmarPassword ->
-                            error = "Las contraseñas no coinciden"
-                        !appStateProveedor.registrarProveedor(rut.trim(), password, razonSocial,giro,comuna,telefono) ->
-                            error = "El usuario ya existe"
-                        else -> {
-                            error = ""
-                            Toast.makeText(context,"Registro Exitoso", Toast.LENGTH_SHORT).show()
-                            navController.popBackStack()
-                        }
-                    }
+                    viewModel.registrar(
+                        rut, password, confirmarPassword,
+                        razonSocial, giro, comuna, telefono
+                    )
                 },
+                enabled = !cargando,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Text("Registrarse", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                if (cargando) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(24.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                } else {
+                    Text("Registrarse", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))

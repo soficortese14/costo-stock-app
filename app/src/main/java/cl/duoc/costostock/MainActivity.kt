@@ -7,11 +7,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.navigation.compose.rememberNavController
-import cl.duoc.costostock.data.AppStateProveedor
 import cl.duoc.costostock.data.CatalogoJson
 import cl.duoc.costostock.domain.Configuracion
 import cl.duoc.costostock.domain.FactoresCO2
-import cl.duoc.costostock.data.room.AppDatabase
 import cl.duoc.costostock.navigation.AppNavigation
 import cl.duoc.costostock.ui.theme.CostoStockTheme
 
@@ -24,11 +22,6 @@ class MainActivity : ComponentActivity() {
 
         * Debido al AppState lo tuve que dejar comentado, lo hace MyApp Directamente
          */
-        val data_base = AppDatabase.getInstance(applicationContext)
-        val appStateProveedor = AppStateProveedor(data_base)
-
-        appStateProveedor.cargarDatos()
-
         /*
          * Los factores de CO2 se cargan una sola vez, al arrancar.
          *
@@ -43,17 +36,16 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             CostoStockTheme {
-                MyApp(appStateProveedor)
-
+                MyApp()
             }
         }
     }
 
     @Composable
-    fun MyApp(appStateProveedor: AppStateProveedor){
+    fun MyApp(){
         val navController = rememberNavController()
         MaterialTheme() {
-            AppNavigation(navController,appStateProveedor)
+            AppNavigation(navController)
         }
     }
 }
