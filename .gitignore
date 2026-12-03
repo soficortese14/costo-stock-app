@@ -13,3 +13,6 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Claves de firma del APK (nunca se suben)
+keystore.properties

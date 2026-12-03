@@ -142,17 +142,51 @@ sequenceDiagram
     C->>V: Retira presencialmente mostrando el QR
 ```
 
-### Flujo del proveedor
+### Flujo del proveedor (conectado al servidor en AWS)
 
 ```mermaid
 flowchart TD
     PERFIL[Perfil] --> POSTULACION[Login de proveedor]
     POSTULACION -->|no tiene cuenta| REGPROV[Registro de proveedor]
-    REGPROV -->|validación SII simulada| POSTULACION
-    POSTULACION -->|acceso| PUBLICAR[Publicar oferta]
+    REGPROV -->|POST /api/proveedores/registro| POSTULACION
+    POSTULACION -->|POST /api/proveedores/login → token| MIS[Mis publicaciones]
+    MIS --> PUBLICAR[Publicar oferta]
     PUBLICAR -->|editar existente| EDITAR[Editar oferta]
     EDITAR --> PUBLICAR
 ```
+
+---
+
+## Conexión con AWS (proveedores y ofertas)
+
+El módulo de proveedores no guarda nada solo en el teléfono: usa un microservicio propio
+(repositorio aparte, `backend-proveedores`) que corre en un **EC2** y guarda en **RDS (MySQL)**.
+
+```
+App Android --HTTP:8082--> EC2 (Spring Boot, Docker) --3306--> RDS MySQL
+```
+
+| Qué | Dónde en la app |
+| --- | --- |
+| Contrato HTTP (Retrofit) | `network/ProveedorAPI.kt`, `ProveedorDTOs.kt` |
+| Cliente y URL del servidor | `network/ClienteProveedores.kt` + `BuildConfig.URL_PROVEEDORES` (`app/build.gradle.kts`) |
+| Resultado de cada llamada (éxito / fallo con mensaje) | `data/ResultadoRemoto.kt`, `data/ProveedorRepository.kt` |
+| Sesión del proveedor (token) | `data/PreferenciasManager.kt` (DataStore) |
+| Publicar / editar / eliminar ofertas | `data/OfertaRepository.kt` (`*Remoto`) |
+| Login y registro | `ui/viewmodel/LoginProveedorViewModel.kt`, `RegistroProveedorViewModel.kt` |
+
+- **Room sigue siendo lo que lee la pantalla** (carrito, favoritos y pedidos dependen de él). Las ofertas del
+  servidor se sincronizan a Room y se vinculan por `idRemoto`; así un id del servidor nunca pisa una oferta local.
+- Publicar, editar y eliminar van **primero al servidor**; solo si lo acepta se refleja en Room.
+- "Mis publicaciones" muestra solo las ofertas del proveedor con sesión iniciada (`proveedorRut`).
+- Si no hay internet, la app sigue mostrando lo que ya está en Room, pero no permite publicar ni iniciar sesión.
+- Para apuntar a otro servidor: `./gradlew assembleDebug -PurlProveedores=http://IP:8082/` (debe terminar en `/`).
+
+### Firma del APK
+
+Las claves de firma no están en `build.gradle.kts`: se leen de `keystore.properties`, que no se sube a GitHub.
+Se copia `keystore.properties.example` como `keystore.properties`, se completan los datos del `costostock.jks`
+y se genera con `./gradlew assembleRelease` (o *Build → Generate Signed App Bundle / APK*).
 
 ---
 
@@ -210,7 +244,7 @@ cl.duoc.costostock
 
 ## Modelo de datos (Room)
 
-Base de datos `costostock_db`, versión 8.
+Base de datos `costostock_db`, versión 9.
 
 ```mermaid
 erDiagram
@@ -223,14 +257,6 @@ erDiagram
         string correo
         string telefono
         string contrasena
-    }
-    PROVEEDORES {
-        string rut PK
-        string password
-        string razonSocial
-        string giro
-        string comuna
-        string telefono
     }
     OFERTAS {
         long id PK
@@ -248,6 +274,8 @@ erDiagram
         double longitud
         double pesoKg
         string imagenUrl
+        long idRemoto "id en el servidor (AWS), null en las de demostración"
+        string proveedorRut "dueño de la oferta"
     }
     CARRITO {
         long ofertaId PK, FK
