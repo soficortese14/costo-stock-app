@@ -6,39 +6,38 @@ import com.example.backend_Registro.model.Comprador;
 import com.example.backend_Registro.model.Proveedor;
 import com.example.backend_Registro.repository.CompradorRepository;
 import com.example.backend_Registro.repository.ProveedorRepository;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Locale;
 
 @Service
 public class RegistroService {
 
     private final CompradorRepository compradorRepository;
     private final ProveedorRepository proveedorRepository;
-    private final EmailValidationService emailValidationService;
+    private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     public RegistroService(CompradorRepository compradorRepository,
-                           ProveedorRepository proveedorRepository,
-                           EmailValidationService emailValidationService) {
+                           ProveedorRepository proveedorRepository) {
         this.compradorRepository = compradorRepository;
         this.proveedorRepository = proveedorRepository;
-        this.emailValidationService = emailValidationService;
     }
 
     public Comprador registrarComprador(RegistroCompradorRequestDTO dto) {
-        String emailLimpio = dto.email().trim().toLowerCase();
+        String emailLimpio = dto.email().trim().toLowerCase(Locale.ROOT);
 
         if (compradorRepository.existsByEmail(emailLimpio)) {
             throw new IllegalArgumentException("Este correo electrónico ya está registrado.");
         }
 
-        emailValidationService.validarCorreoExterno(emailLimpio);
-
         Comprador comprador = Comprador.builder()
                 .nombre(dto.nombre().trim())
                 .email(emailLimpio)
                 .numero(dto.numero().trim())
-                .password(dto.password())
+                .password(passwordEncoder.encode(dto.password()))
                 .aceptoTerminos(dto.aceptoTerminos())
                 .build();
 
@@ -47,7 +46,7 @@ public class RegistroService {
 
     public Proveedor registrarProveedor(RegistroProveedorRequestDTO dto) {
         String rutLimpio = dto.rut().trim();
-        String emailLimpio = dto.email().trim().toLowerCase();
+        String emailLimpio = dto.email().trim().toLowerCase(Locale.ROOT);
 
         if (proveedorRepository.existsByRut(rutLimpio)) {
             throw new IllegalArgumentException("El RUT ya se encuentra registrado.");
@@ -56,13 +55,11 @@ public class RegistroService {
             throw new IllegalArgumentException("El correo de empresa ya está registrado.");
         }
 
-        emailValidationService.validarCorreoExterno(emailLimpio);
-
         Proveedor proveedor = Proveedor.builder()
                 .rut(rutLimpio)
                 .nombre(dto.nombre().trim())
                 .email(emailLimpio)
-                .password(dto.password())
+                .password(passwordEncoder.encode(dto.password()))
                 .razonSocial(dto.razonSocial().trim())
                 .giro(dto.giro().trim())
                 .comuna(dto.comuna().trim())

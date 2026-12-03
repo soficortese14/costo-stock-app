@@ -3,10 +3,14 @@ package cl.duoc.costostock.data
 import androidx.compose.runtime.mutableStateListOf
 import cl.duoc.costostock.data.room.AppDatabase
 import cl.duoc.costostock.data.room.ProveedorEntity
+import cl.duoc.costostock.data.remote.RegistroApi
+import cl.duoc.costostock.data.remote.RegistroProveedorRequest
+import cl.duoc.costostock.data.remote.RetrofitProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlin.collections.map
+import java.io.IOException
+import java.util.Locale
 
 data class Proveedor(
     val rut: String,
@@ -16,7 +20,10 @@ data class Proveedor(
     val comuna: String,
     val telefono: String)
 
-class AppStateProveedor(private val db: AppDatabase) {
+class AppStateProveedor(
+    private val db: AppDatabase,
+    private val registroApi: RegistroApi = RetrofitProvider.registroApi
+) {
     val proveedor = mutableStateListOf<Proveedor>()
     var proveedorActual: Proveedor? = null
         private set
@@ -43,22 +50,69 @@ class AppStateProveedor(private val db: AppDatabase) {
     val comuna: String,
     val telefono: Int */
 
-    //función para registrar proveedor
-    fun registrarProveedor(rut: String, password: String, razonSocial: String,
-                           giro: String, comuna: String, telefono: String): Boolean{
-        //comprobar email repetido
-        if (proveedor.any { it.rut == rut}) return false
-        proveedor.add(Proveedor(rut,password,razonSocial,giro,comuna,telefono))//refleja el cambio en la UI al instante
-        scope.launch {
-            db.proveedorDAO().insertar(ProveedorEntity(
-                rut,
-                password,
-                razonSocial,
-                giro,
-                comuna,
-                telefono)) //Aprovechamos para que persista en SQLite
+    suspend fun registrarProveedor(
+        rut: String,
+        nombre: String,
+        email: String,
+        password: String,
+        razonSocial: String,
+        giro: String,
+        comuna: String,
+        telefono: String
+    ): RegistroResultado {
+        val rutLimpio = rut.trim()
+        val emailNormalizado = email.trim().lowercase(Locale.ROOT)
+        if (db.proveedorDAO().obtenerTodos().any { it.rut == rutLimpio }) {
+            return RegistroResultado.Error("El RUT ya está registrado en este dispositivo")
         }
-        return true
+
+        val response = try {
+            registroApi.registrarProveedor(
+                RegistroProveedorRequest(
+                    rut = rutLimpio,
+                    nombre = nombre.trim(),
+                    email = emailNormalizado,
+                    password = password,
+                    razonSocial = razonSocial.trim(),
+                    giro = giro.trim(),
+                    comuna = comuna.trim(),
+                    telefono = telefono.trim()
+                )
+            )
+        } catch (_: IOException) {
+            return RegistroResultado.Error("No se pudo conectar con el servidor")
+        }
+
+        if (!response.isSuccessful) {
+            val mensaje = when (response.code()) {
+                400 -> "Los datos no son válidos o el RUT/correo ya está registrado"
+                409 -> "El RUT o correo ya está registrado"
+                else -> "El servidor rechazó el registro (${response.code()})"
+            }
+            return RegistroResultado.Error(mensaje)
+        }
+
+        db.proveedorDAO().insertar(
+            ProveedorEntity(
+                rutLimpio,
+                password,
+                razonSocial.trim(),
+                giro.trim(),
+                comuna.trim(),
+                telefono.trim()
+            )
+        )
+        proveedor.add(
+            Proveedor(
+                rutLimpio,
+                password,
+                razonSocial.trim(),
+                giro.trim(),
+                comuna.trim(),
+                telefono.trim()
+            )
+        )
+        return RegistroResultado.Exitoso
     }
 
     //La función para iniciar sesión

@@ -16,10 +16,10 @@ interface UsuarioDAO{
 
 
     //Login verificar si existe con ese correo y pw
-    @Query("SELECT * FROM usuarios WHERE correo = :correo AND contrasena = :contrasena LIMIT 1")
+    @Query("SELECT * FROM usuarios WHERE LOWER(correo) = LOWER(:correo) AND contrasena = :contrasena LIMIT 1")
     suspend fun verificarLogin(correo: String, contrasena: String) : UsuarioEntity?
 
     //Si correo ya está registrado
-    @Query("SELECT * FROM usuarios WHERE correo = :correo LIMIT 1")
+    @Query("SELECT * FROM usuarios WHERE LOWER(correo) = LOWER(:correo) LIMIT 1")
     suspend fun verificarCorreo(correo: String) : UsuarioEntity?
 }

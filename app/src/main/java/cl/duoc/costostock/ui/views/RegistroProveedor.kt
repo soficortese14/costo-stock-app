@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -30,18 +31,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import cl.duoc.costostock.data.RegistroResultado
 import cl.duoc.costostock.data.AppStateProveedor
+import cl.duoc.costostock.utils.esEmailValido
 import cl.duoc.costostock.utilsproveedor.validarRUT
 import cl.duoc.costostock.utilsproveedor.validarTelefono
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,6 +57,8 @@ fun RegistroProveedor(
 ) {
     // Lógica intacta de tu compañero
     var rut by remember { mutableStateOf("") }
+    var nombreContacto by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmarPassword by remember { mutableStateOf("") }
     var razonSocial by remember { mutableStateOf("") }
@@ -58,6 +66,8 @@ fun RegistroProveedor(
     var comuna by remember { mutableStateOf("") }
     var telefono by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    var registrando by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val telefonoValidado = remember(telefono) { validarTelefono(telefono) }
     val telefonoValido = telefonoValidado != null
     val context = LocalContext.current
@@ -127,6 +137,37 @@ fun RegistroProveedor(
                 value = rut,
                 onValueChange = { rut = it },
                 label = { Text("RUT") },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    focusedContainerColor = MaterialTheme.colorScheme.surface
+                )
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            OutlinedTextField(
+                value = nombreContacto,
+                onValueChange = { nombreContacto = it },
+                label = { Text("Nombre de contacto") },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    focusedContainerColor = MaterialTheme.colorScheme.surface
+                )
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            OutlinedTextField(
+                value = email,
+                onValueChange = { email = it },
+                label = { Text("Correo de empresa") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
@@ -245,34 +286,67 @@ fun RegistroProveedor(
 
             Button(
                 onClick = {
-                    // Reglas de negocio intactas
                     when {
-                        rut.isBlank() || password.isBlank() || confirmarPassword.isBlank() || razonSocial.isBlank()
-                                || giro.isBlank() || comuna.isBlank() || telefono.isBlank() ->
+                        rut.isBlank() || nombreContacto.isBlank() || email.isBlank() ||
+                                password.isBlank() || confirmarPassword.isBlank() ||
+                                razonSocial.isBlank() || giro.isBlank() ||
+                                comuna.isBlank() || telefono.isBlank() ->
                             error = "Todos los campos son obligatorios"
                         !validarRUT(rut) ->
                             error = "El formato de RUT NO es válido"
-                        password.length < 3 ->
-                            error = "La contraseña debe tener al menos 3 caracteres"
+                        !esEmailValido(email) ->
+                            error = "El correo de empresa no es válido"
+                        password.length < 8 ->
+                            error = "La contraseña debe tener al menos 8 caracteres"
                         !telefonoValido ->
                             error = "El teléfono debe tener 9 dígitos y partir con 9"
                         password != confirmarPassword ->
                             error = "Las contraseñas no coinciden"
-                        !appStateProveedor.registrarProveedor(rut.trim(), password, razonSocial,giro,comuna,telefono) ->
-                            error = "El usuario ya existe"
                         else -> {
-                            error = ""
-                            Toast.makeText(context,"Registro Exitoso", Toast.LENGTH_SHORT).show()
-                            navController.popBackStack()
+                            scope.launch {
+                                registrando = true
+                                error = ""
+                                try {
+                                    when (
+                                        val resultado = appStateProveedor.registrarProveedor(
+                                            rut = rut.trim(),
+                                            nombre = nombreContacto.trim(),
+                                            email = email.trim(),
+                                            password = password,
+                                            razonSocial = razonSocial.trim(),
+                                            giro = giro.trim(),
+                                            comuna = comuna.trim(),
+                                            telefono = telefono.trim()
+                                        )
+                                    ) {
+                                        RegistroResultado.Exitoso -> {
+                                            Toast.makeText(
+                                                context,
+                                                "Registro Exitoso",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                            navController.popBackStack()
+                                        }
+                                        is RegistroResultado.Error -> error = resultado.mensaje
+                                    }
+                                } finally {
+                                    registrando = false
+                                }
+                            }
                         }
                     }
                 },
+                enabled = !registrando,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Text("Registrarse", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (registrando) "Registrando..." else "Registrarse",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))

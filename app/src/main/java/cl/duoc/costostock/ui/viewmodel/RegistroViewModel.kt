@@ -3,6 +3,7 @@ package cl.duoc.costostock.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cl.duoc.costostock.data.UsuarioRepository
+import cl.duoc.costostock.data.RegistroResultado
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,14 +21,15 @@ class RegistroViewModel(private val repository: UsuarioRepository) : ViewModel()
     // Recibe TODOS los datos validados desde la pantalla (ManejadorErrores)
     fun registrarUsuario(nombre: String, correo: String, telefono: String, clave: String) {
         viewModelScope.launch {
-            // El repositorio ahora debe guardar los 4 datos
-            val fueExitoso = repository.registrarUsuario(nombre, correo, telefono, clave)
-
-            if (fueExitoso) {
-                _registroExitoso.value = true
-                _errorGeneral.value = ""
-            } else {
-                _errorGeneral.value = "Este correo ya está registrado en la aplicación"
+            when (val resultado = repository.registrarUsuario(nombre, correo, telefono, clave)) {
+                RegistroResultado.Exitoso -> {
+                    _registroExitoso.value = true
+                    _errorGeneral.value = ""
+                }
+                is RegistroResultado.Error -> {
+                    _registroExitoso.value = false
+                    _errorGeneral.value = resultado.mensaje
+                }
             }
         }
     }

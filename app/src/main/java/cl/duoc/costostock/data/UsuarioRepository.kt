@@ -2,32 +2,73 @@ package cl.duoc.costostock.data
 
 import cl.duoc.costostock.data.room.UsuarioDAO
 import cl.duoc.costostock.data.room.UsuarioEntity
+import cl.duoc.costostock.data.remote.RegistroCompradorRequest
+import cl.duoc.costostock.data.remote.RegistroApi
+import cl.duoc.costostock.data.remote.RetrofitProvider
 import java.security.MessageDigest
+import java.io.IOException
+import java.util.Locale
 
-class UsuarioRepository(private val usuarioDao: UsuarioDAO) {
+sealed interface RegistroResultado {
+    data object Exitoso : RegistroResultado
+    data class Error(val mensaje: String) : RegistroResultado
+}
+
+class UsuarioRepository(
+    private val usuarioDao: UsuarioDAO,
+    private val registroApi: RegistroApi = RetrofitProvider.registroApi
+) {
 
     // Ahora recibimos los 4 datos desde el ViewModel
-    suspend fun registrarUsuario(nombre: String, correo: String, telefono: String, contrasena: String): Boolean {
-        val usuarioExistente = usuarioDao.verificarCorreo(correo)
+    suspend fun registrarUsuario(
+        nombre: String,
+        correo: String,
+        telefono: String,
+        contrasena: String
+    ): RegistroResultado {
+        val correoNormalizado = correo.trim().lowercase(Locale.ROOT)
+        val usuarioExistente = usuarioDao.verificarCorreo(correoNormalizado)
         if (usuarioExistente != null) {
-            return false // El correo existe, rechazamos el registro
+            return RegistroResultado.Error("Este correo ya está registrado en la aplicación")
         }
 
-        // Armamos la entidad con todos los datos del formulario
-        val nuevoUsuario = UsuarioEntity(
-            nombre = nombre,
-            correo = correo,
-            telefono = telefono,
-            contrasena = hashearContrasena(contrasena)
-        )
-        val idGenerado = usuarioDao.insertarUsuario(nuevoUsuario)
+        return try {
+            val response = registroApi.registrarComprador(
+                RegistroCompradorRequest(
+                    nombre = nombre,
+                    email = correoNormalizado,
+                    numero = telefono,
+                    password = contrasena,
+                    aceptoTerminos = true
+                )
+            )
 
-        // Mayor que 0 éxito, -1 error
-        return idGenerado > 0
+            if (response.isSuccessful) {
+                val nuevoUsuario = UsuarioEntity(
+                    nombre = nombre,
+                    correo = correoNormalizado,
+                    telefono = telefono,
+                    contrasena = hashearContrasena(contrasena)
+                )
+                usuarioDao.insertarUsuario(nuevoUsuario)
+                RegistroResultado.Exitoso
+            } else {
+                when (response.code()) {
+                    400 -> RegistroResultado.Error("Los datos no son válidos o el correo ya está registrado")
+                    409 -> RegistroResultado.Error("Este correo ya está registrado")
+                    else -> RegistroResultado.Error("El servidor rechazó el registro (${response.code()})")
+                }
+            }
+        } catch (_: IOException) {
+            RegistroResultado.Error("No se pudo conectar con el servidor")
+        }
     }
 
     suspend fun validarLogin(correo: String, contrasena: String): Boolean {
-        val usuario = usuarioDao.verificarLogin(correo, hashearContrasena(contrasena))
+        val usuario = usuarioDao.verificarLogin(
+            correo.trim().lowercase(Locale.ROOT),
+            hashearContrasena(contrasena)
+        )
         return usuario != null
     }
 

@@ -226,7 +226,7 @@ fun RegistroScreen(
         AlertDialog(
             onDismissRequest = { viewModel.resetearEstado() },
             title = { Text("¡Registro Exitoso!") },
-            text = { Text("Bienvenido $nombre. Tu cuenta ha sido registrada en el dispositivo.") },
+            text = { Text("Bienvenido $nombre. Tu cuenta ha sido registrada.") },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.resetearEstado()
