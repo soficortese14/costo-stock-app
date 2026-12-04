@@ -20,7 +20,6 @@ Aplicación móvil Android diseñada para la gestión de inventario y compra/ven
 ## Validación externa de correo
 El microservicio de registro consulta Validect - Email Verification mediante RapidAPI antes de guardar registros de comprador o proveedor. La clave de RapidAPI se configura solo en el backend; no debe agregarse a la app Android ni al repositorio.
 
-Para ejecutarlo localmente en PowerShell, suscríbete al plan de la API en RapidAPI y configura la clave en la misma terminal donde iniciarás el backend:
 
 ```powershell
 $secureKey = Read-Host "API key de RapidAPI" -AsSecureString
