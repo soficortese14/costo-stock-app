@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/v1/registro")
+@RequestMapping("/api/v1")
 @CrossOrigin(origins = "*")
 public class RegistroController {
 
@@ -23,13 +23,13 @@ public class RegistroController {
         this.registroService = registroService;
     }
 
-    @PostMapping("/comprador")
+    @PostMapping("/registro/comprador")
     public ResponseEntity<Comprador> registrarComprador(@Valid @RequestBody RegistroCompradorRequestDTO request) {
         Comprador creado = registroService.registrarComprador(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(creado);
     }
 
-    @PostMapping("/proveedor")
+    @PostMapping("/registro/proveedor")
     public ResponseEntity<Proveedor> registrarProveedor(@Valid @RequestBody RegistroProveedorRequestDTO request) {
         Proveedor creado = registroService.registrarProveedor(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(creado);
