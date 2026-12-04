@@ -54,7 +54,9 @@ class UsuarioRepository(
                 RegistroResultado.Exitoso
             } else {
                 when (response.code()) {
-                    400 -> RegistroResultado.Error("Los datos no son válidos o el correo ya está registrado")
+                    400 -> RegistroResultado.Error("Los datos no son válidos, el correo no pudo validarse o ya está registrado")
+                    422 -> RegistroResultado.Error("No se pudo confirmar que el correo sea válido. Prueba con otra dirección.")
+                    502, 503 -> RegistroResultado.Error("No fue posible validar el correo ahora. Intenta más tarde.")
                     409 -> RegistroResultado.Error("Este correo ya está registrado")
                     else -> RegistroResultado.Error("El servidor rechazó el registro (${response.code()})")
                 }

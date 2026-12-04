@@ -18,12 +18,15 @@ public class RegistroService {
 
     private final CompradorRepository compradorRepository;
     private final ProveedorRepository proveedorRepository;
+    private final EmailValidationService emailValidationService;
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     public RegistroService(CompradorRepository compradorRepository,
-                           ProveedorRepository proveedorRepository) {
+                           ProveedorRepository proveedorRepository,
+                           EmailValidationService emailValidationService) {
         this.compradorRepository = compradorRepository;
         this.proveedorRepository = proveedorRepository;
+        this.emailValidationService = emailValidationService;
     }
 
     public Comprador registrarComprador(RegistroCompradorRequestDTO dto) {
@@ -32,6 +35,8 @@ public class RegistroService {
         if (compradorRepository.existsByEmail(emailLimpio)) {
             throw new IllegalArgumentException("Este correo electrónico ya está registrado.");
         }
+
+        emailValidationService.validarCorreo(emailLimpio);
 
         Comprador comprador = Comprador.builder()
                 .nombre(dto.nombre().trim())
@@ -54,6 +59,8 @@ public class RegistroService {
         if (proveedorRepository.existsByEmail(emailLimpio)) {
             throw new IllegalArgumentException("El correo de empresa ya está registrado.");
         }
+
+        emailValidationService.validarCorreo(emailLimpio);
 
         Proveedor proveedor = Proveedor.builder()
                 .rut(rutLimpio)

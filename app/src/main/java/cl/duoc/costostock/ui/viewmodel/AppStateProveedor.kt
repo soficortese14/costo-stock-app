@@ -85,7 +85,9 @@ class AppStateProveedor(
 
         if (!response.isSuccessful) {
             val mensaje = when (response.code()) {
-                400 -> "Los datos no son válidos o el RUT/correo ya está registrado"
+                400 -> "Los datos no son válidos, el correo no pudo validarse o el RUT/correo ya está registrado"
+                422 -> "No se pudo confirmar que el correo sea válido. Prueba con otra dirección."
+                502, 503 -> "No fue posible validar el correo ahora. Intenta más tarde."
                 409 -> "El RUT o correo ya está registrado"
                 else -> "El servidor rechazó el registro (${response.code()})"
             }
